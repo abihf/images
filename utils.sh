@@ -57,3 +57,11 @@ function update_docker_arg() {
 
   sed -i -E "s|^(ARG ${arg_name}=).*|\1${new_value}|" "$dockerfile"
 }
+
+function update_dhi_var() {
+  local var_name="$1"
+  local new_value="$2"
+  local image_file="$(dirname "$0")/image.yaml"
+
+  sed -i -E "/^vars:$/,/^[^[:space:]#]/ s/^(  ${var_name}: ).*/\1\"${new_value}\"/" "$image_file"
+}

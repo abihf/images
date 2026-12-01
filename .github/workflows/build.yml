@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - '**/Dockerfile'
+      - '**/image.yaml'
   workflow_dispatch:
     inputs:
       image:
@@ -33,9 +34,14 @@ jobs:
 
       - name: Get changed images
         id: get_changes
+        env:
+          BEFORE: ${{ github.event.before }}
+          REQUESTED_IMAGE: ${{ inputs.image }}
         run: |
-          changed="$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep 'Dockerfile' | cut -d/ -f1 | sort -u)"
-          changed="${changed} ${{ github.event.inputs.image }}"
+          changed="$REQUESTED_IMAGE"
+          if [[ -n "$BEFORE" ]]; then
+            changed="$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- '*/Dockerfile' '*/image.yaml' | cut -d/ -f1 | sort -u)"
+          fi
           echo "changed_images=$(jq -R -s -c '[splits("\\s+")] | map(select(. != ""))' <<< "$changed")" >> $GITHUB_OUTPUT
 
   build:
@@ -52,6 +58,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Select image definition
+        id: definition
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          file="./$IMAGE/Dockerfile"
+          if [[ -f "./$IMAGE/image.yaml" ]]; then
+            file="./$IMAGE/image.yaml"
+          fi
+          echo "file=$file" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -84,6 +101,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ./${{ matrix.image }}
+          file: ${{ steps.definition.outputs.file }}
           push: true
           sbom: true
           tags: |

@@ -42,7 +42,7 @@ docker pull ghcr.io/abihf/images/overseerr:abc123def456
 
 ## 🔨 Building Locally
 
-Each application has its own Dockerfile in its respective directory:
+Most applications have a Dockerfile in their respective directories:
 
 ```bash
 # Build an image locally
@@ -52,6 +52,14 @@ docker build -t my-custom-image .
 # Example: Build Plex with Plex Pass
 cd plex/
 docker build -t my-plex .
+```
+
+Radarr uses a Docker Hardened Images definition:
+
+```bash
+docker login dhi.io
+docker buildx build --platform linux/amd64 -f radarr/image.yaml -t my-radarr --load radarr
+docker run --rm -p 7878:7878 -v radarr-config:/config my-radarr
 ```
 
 ## 🔄 CI/CD

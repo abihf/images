@@ -34,4 +34,4 @@ jobs:
         with:
           commit_message: "${{ steps.message.outputs.msg }}"
           branch: main
-          file_pattern: '**/Dockerfile'
+          file_pattern: '**/Dockerfile **/image.yaml'
