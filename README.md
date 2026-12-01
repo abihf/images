@@ -54,13 +54,15 @@ cd plex/
 docker build -t my-plex .
 ```
 
-Radarr uses a Docker Hardened Images definition:
+Radarr, Sonarr, Prowlarr, and Lidarr use Docker Hardened Images definitions:
 
 ```bash
 docker login dhi.io
 docker buildx build --platform linux/amd64 -f radarr/image.yaml -t my-radarr --load radarr
 docker run --rm -p 7878:7878 -v radarr-config:/config my-radarr
 ```
+
+These four images run as UID 65532. Mount a volume at `/config` to persist data; for a bind mount, make sure this UID can write to it.
 
 ## 🔄 CI/CD
 

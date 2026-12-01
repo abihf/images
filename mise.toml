@@ -1,3 +1,5 @@
 [tools]
 "aqua:docker/buildx" = "latest"
 docker-cli = "latest"
+"github:neilpa/yajsv" = { version = "latest", bin = "yajsv" }
+yamlfmt = "latest"

@@ -16,7 +16,8 @@ jobs:
       - name: List all container images in the repository
         id: list
         run: |
-          images="$(ls */Dockerfile | xargs -n1 dirname | jq -R -s -c 'split("\n") | map(select(length > 0))')"
+          images="$(find . -mindepth 2 -maxdepth 2 -type f \( -name Dockerfile -o -name image.yaml \) -printf '%P\n' |
+            cut -d/ -f1 | sort -u | jq -R -s -c 'split("\n") | map(select(length > 0))')"
           echo "images=$images" >> $GITHUB_OUTPUT
   scan:
     runs-on: ubuntu-latest

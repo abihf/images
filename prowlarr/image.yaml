@@ -1,0 +1,98 @@
+# syntax=dhi.io/build:2-alpine3.24
+
+name: Prowlarr
+image: ghcr.io/abihf/images/prowlarr
+variant: runtime
+tags:
+  - ${PROWLARR_VERSION}
+platforms:
+  - linux/amd64
+
+vars:
+  PROWLARR_VERSION: "3.1.0.5799"
+
+contents:
+  repositories:
+    - https://dhi.io/apk/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+  keyring:
+    - https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub
+  packages:
+    - '!busybox'
+    - '!busybox-binsh'
+    - '!ssl_client'
+    - ca-certificates-bundle
+    # Alpine's icu-data-en depends on /bin/sh.
+    - icu-data-full
+    - icu-libs
+    - libssl3
+    - libstdc++
+    - tini
+  builds:
+    - name: prowlarr
+      contents:
+        packages:
+          - busybox-binsh
+          - libarchive-tools
+        files:
+          - url: https://github.com/Prowlarr/Prowlarr/releases/download/v${PROWLARR_VERSION}/Prowlarr.master.${PROWLARR_VERSION}.linux-musl-core-x64.tar.gz
+            path: /prowlarr.tar.gz
+            uid: 0
+            gid: 0
+      pipeline:
+        - name: extract release
+          runs: |
+            set -eux -o pipefail
+            bsdtar -xf /prowlarr.tar.gz -C / --exclude Prowlarr/Prowlarr.Update
+      outputs:
+        - source: /Prowlarr
+          target: /app/bin
+          uid: 0
+          gid: 0
+
+accounts:
+  run-as: nonroot
+  users:
+    - name: nonroot
+      uid: 65532
+      gid: 65532
+  groups:
+    - name: nonroot
+      gid: 65532
+      members:
+        - nonroot
+
+paths:
+  - type: file
+    path: /app/package_info
+    content: |
+      PackageVersion=${PROWLARR_VERSION}
+      PackageAuthor=[abihf](https://github.com/abihf/images)
+      UpdateMethod=Docker
+      Branch=develop
+    uid: 0
+    gid: 0
+    mode: "0644"
+  - type: directory
+    path: /config
+    uid: 65532
+    gid: 65532
+    mode: "0755"
+
+environment:
+  COMPlus_EnableDiagnostics: "0"
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+  SOURCE_DATE_EPOCH: "0"
+
+work-dir: /app/bin
+ports:
+  - 9696/tcp
+
+entrypoint:
+  - /sbin/tini
+  - --
+cmd:
+  - /app/bin/Prowlarr
+  - --nobrowser
+  - --data=/config

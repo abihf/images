@@ -1,0 +1,159 @@
+# syntax=dhi.io/build:2-alpine3.24
+
+name: Sonarr
+image: ghcr.io/abihf/images/sonarr
+variant: runtime
+tags:
+  - 5.0.0.${SONARR_REVISION}
+platforms:
+  - linux/amd64
+
+vars:
+  SONARR_COMMIT: "03f822c78293981e6e1459fbce59d11476b2107f"
+  SONARR_REVISION: "0"
+  SONARR_BRANCH: develop
+
+contents:
+  repositories:
+    - https://dhi.io/apk/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+  keyring:
+    - https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub
+  packages:
+    - '!busybox'
+    - '!busybox-binsh'
+    - '!ssl_client'
+    - ca-certificates-bundle
+    # Alpine's icu-data-en depends on /bin/sh.
+    - icu-data-full
+    - icu-libs
+    - libssl3
+    - libstdc++
+    - tini
+  builds:
+    - name: sonarr
+      work-dir: /src/sonarr
+      environment:
+        DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+        DOTNET_GENERATE_ASPNET_CERTIFICATE: "false"
+        SOURCE_DATE_EPOCH: "0"
+      caches:
+        - path: /root/.nuget/packages
+        - path: /var/cache/sonarr/yarn
+          sharing: locked
+      contents:
+        packages:
+          - busybox-binsh
+          - ca-certificates-bundle
+          - dotnet10-sdk
+          - nodejs-26
+          - yarn
+        files:
+          - url: git+https://github.com/Sonarr/Sonarr.git#${SONARR_COMMIT}
+            checksum: ${SONARR_COMMIT}
+            path: /src/sonarr
+            uid: 0
+            gid: 0
+      pipeline:
+        - name: restore backend dependencies
+          privileged: true
+          runs: |
+            set -eux -o pipefail
+            sdk_version="$(cd / && dotnet --version)"
+            printf '{"sdk":{"version":"%s"}}\n' "$sdk_version" > global.json
+            dotnet sln src/Sonarr.sln remove $(find src -iname '*test*.csproj') src/NzbDrone.Update/Sonarr.Update.csproj
+            dotnet restore src/Sonarr.sln -r linux-musl-x64
+        - name: publish backend
+          runs: |
+            set -eux -o pipefail
+            sed -i -E \
+              -e 's|<AssemblyVersion>[^<]+</AssemblyVersion>|<AssemblyVersion>5.0.0.${SONARR_REVISION}</AssemblyVersion>|' \
+              -e 's|<AssemblyConfiguration>[^<]+</AssemblyConfiguration>|<AssemblyConfiguration>${SONARR_BRANCH}</AssemblyConfiguration>|' \
+              src/Directory.Build.props
+            dotnet msbuild -m -v:minimal src/Sonarr.sln \
+              -p:SelfContained=true -p:Configuration=Release -p:Platform=Posix \
+              -p:RuntimeIdentifier=linux-musl-x64 -p:TargetFramework=net10.0 \
+              -p:IlcInstructionSet=x86-64-v3 -t:Publish
+            mv _output/net10.0/linux-musl-x64/publish /sonarr
+            chmod 0755 /sonarr/ffprobe
+        - name: restore frontend dependencies
+          privileged: true
+          runs: |
+            set -eux -o pipefail
+
+            cache=/var/cache/sonarr/yarn
+            key="$(
+              {
+                sha256sum package.json yarn.lock .yarnrc
+                node --version
+                yarn --version
+              } | sha256sum
+            )"
+
+            if [ -d "$cache/node_modules" ] && [ -f "$cache/key" ] && [ "$(cat "$cache/key")" = "$key" ]; then
+              echo "Reusing cached Sonarr node_modules"
+              cp -a "$cache/node_modules" .
+            else
+              yarn install --frozen-lockfile --cache-folder "$cache/downloads"
+              rm -f "$cache/key"
+              rm -rf "$cache/node_modules"
+              cp -a node_modules "$cache/node_modules"
+              printf '%s\n' "$key" > "$cache/key"
+            fi
+        - name: build frontend
+          runs: |
+            set -eux -o pipefail
+            yarn build
+            mv _output/UI /sonarr/UI
+      outputs:
+        - source: /sonarr
+          target: /app/bin
+          uid: 0
+          gid: 0
+
+accounts:
+  run-as: nonroot
+  users:
+    - name: nonroot
+      uid: 65532
+      gid: 65532
+  groups:
+    - name: nonroot
+      gid: 65532
+      members:
+        - nonroot
+
+paths:
+  - type: file
+    path: /app/package_info
+    content: |
+      PackageVersion=5.0.0.${SONARR_REVISION}
+      PackageAuthor=[abihf](https://github.com/abihf/images)
+      UpdateMethod=Docker
+      Branch=${SONARR_BRANCH}
+    uid: 0
+    gid: 0
+    mode: "0644"
+  - type: directory
+    path: /config
+    uid: 65532
+    gid: 65532
+    mode: "0755"
+
+environment:
+  COMPlus_EnableDiagnostics: "0"
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+  SOURCE_DATE_EPOCH: "0"
+
+work-dir: /app/bin
+ports:
+  - 8989/tcp
+
+entrypoint:
+  - /sbin/tini
+  - --
+cmd:
+  - /app/bin/Sonarr
+  - --nobrowser
+  - --data=/config
