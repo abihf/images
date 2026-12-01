@@ -32,7 +32,7 @@ contents:
     - libstdc++
     - tini
   builds:
-    - name: sonarr
+    - name: backend
       work-dir: /src/sonarr
       environment:
         DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -40,15 +40,11 @@ contents:
         SOURCE_DATE_EPOCH: "0"
       caches:
         - path: /root/.nuget/packages
-        - path: /var/cache/sonarr/yarn
-          sharing: locked
       contents:
         packages:
           - busybox-binsh
           - ca-certificates-bundle
           - dotnet10-sdk
-          - nodejs-26
-          - yarn
         files:
           - url: git+https://github.com/Sonarr/Sonarr.git#${SONARR_COMMIT}
             checksum: ${SONARR_COMMIT}
@@ -77,6 +73,33 @@ contents:
               -p:IlcInstructionSet=x86-64-v3 -t:Publish
             mv _output/net10.0/linux-musl-x64/publish /sonarr
             chmod 0755 /sonarr/ffprobe
+      outputs:
+        - source: /sonarr
+          target: /app/bin
+          uid: 0
+          gid: 0
+
+    - name: frontend
+      work-dir: /src/sonarr
+      environment:
+        SOURCE_DATE_EPOCH: "0"
+      caches:
+        - path: /var/cache/sonarr/yarn
+          sharing: locked
+      contents:
+        packages:
+          - busybox-binsh
+          - ca-certificates-bundle
+          - nodejs-26
+          - yarn
+        files:
+          - url: git+https://github.com/Sonarr/Sonarr.git#${SONARR_COMMIT}
+            checksum: ${SONARR_COMMIT}
+            path: /src/sonarr
+            uid: 0
+            gid: 0
+
+      pipeline:
         - name: restore frontend dependencies
           privileged: true
           runs: |
@@ -105,10 +128,10 @@ contents:
           runs: |
             set -eux -o pipefail
             yarn build
-            mv _output/UI /sonarr/UI
+
       outputs:
-        - source: /sonarr
-          target: /app/bin
+        - source: /src/sonarr/_output/UI
+          target: /app/bin/UI
           uid: 0
           gid: 0
 
