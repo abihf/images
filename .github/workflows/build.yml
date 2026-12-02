@@ -92,6 +92,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+        with:
+          driver: cloud
+          endpoint: "abihf/github-abihf-images"
 
       - name: Build and push image (latest, sha)
         id: build
