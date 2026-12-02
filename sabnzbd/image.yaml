@@ -27,9 +27,9 @@ contents:
     - 7zip
     - ca-certificates-bundle
     - libstdc++
+    - python-3.14
     - tini
     - unzip
-    - zlib
   files:
     - url: https://github.com/EDM115/unrar-alpine/releases/download/${UNRAR_VERSION}/unrar
       path: /usr/bin/unrar
@@ -87,17 +87,12 @@ contents:
       work-dir: /src/sabnzbd
       caches:
         - path: /root/.cache/pip
-        - path: /root/.cache/Nuitka
       contents:
         packages:
           - busybox-binsh
           - ca-certificates-bundle
-          - ccache
-          - gcc
-          - musl-dev
           - py3.14-pip
           - python-3.14
-          - python-3.14-dev
         files:
           - url: git+https://github.com/sabnzbd/sabnzbd.git#${SABNZBD_VERSION}
             path: /src/sabnzbd
@@ -109,39 +104,15 @@ contents:
           runs: |
             set -eux -o pipefail
             mkdir -p /tmp
-            python3 -m pip install --disable-pip-version-check --target /build-deps \
-              -r requirements.txt 'Nuitka[onefile]==4.4.1' patchelf==0.19.3.0 zstandard==0.25.0
-        - name: bundle SABnzbd
-          runs: |
-            set -eux -o pipefail
-            test -f /usr/include/python3.14/Python.h
-            mkdir -p /build-tools
-            cp /build-deps/bin/patchelf /build-tools/
-            # musl's loader needs libpython to resolve CPython extension symbols.
-            cat > /build-tools/ldd <<'EOF'
-            #!/bin/sh
-            LD_PRELOAD=/usr/lib/libpython3.14.so.1.0 exec /lib/ld-musl-x86_64.so.1 --list "$@"
-            EOF
-            chmod 0755 /build-tools/ldd
-            PATH="/build-tools:$PATH" PYTHONPATH=/build-deps python3 -m nuitka \
-              --onefile --jobs=6 --lto=no \
-              --output-dir=/out --output-filename=sabnzbd \
-              --include-data-dir=interfaces=interfaces \
-              --include-data-dir=email=email \
-              --include-data-dir=icons=icons \
-              --include-data-dir=licenses=licenses \
-              --include-data-files=LICENSE.txt=LICENSE.txt \
-              --include-data-files='GPL*.txt=./' \
-              --include-data-files=COPYRIGHT.txt=COPYRIGHT.txt \
-              --include-package=apprise \
-              --include-package=babelfish.converters \
-              --include-module=Cheetah.DummyTransaction \
-              --nofollow-import-to=ujson \
-              --include-package-data=apprise,babelfish,dateutil,guessit,tzdata \
-              SABnzbd.py
+            python3 -m pip install --disable-pip-version-check --target /out/python -r requirements.txt
+            rm -rf .git
       outputs:
-        - source: /out/sabnzbd
-          target: /usr/bin/sabnzbd
+        - source: /src/sabnzbd
+          target: /app/sabnzbd
+          uid: 0
+          gid: 0
+        - source: /out/python
+          target: /app/python
           uid: 0
           gid: 0
 
@@ -171,8 +142,11 @@ paths:
 
 environment:
   HOME: /config
+  PYTHONPATH: /app/python
+  PYTHONDONTWRITEBYTECODE: "1"
   SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
 
+work-dir: /app/sabnzbd
 ports:
   - 8080/tcp
 
@@ -180,7 +154,8 @@ entrypoint:
   - /sbin/tini
   - --
 cmd:
-  - /usr/bin/sabnzbd
+  - python3
+  - SABnzbd.py
   - --config-file
   - /config/sabnzbd.ini
   - --server
