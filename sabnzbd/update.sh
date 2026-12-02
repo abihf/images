@@ -4,22 +4,20 @@ set -euo pipefail
 source "$(dirname "$0")/../utils.sh"
 
 PAR2_REPO="animetosho/par2cmdline-turbo"
-PAR2_BRANCH="turbo"
-PAR2_COMMIT=$(get_latest_github_commit "$PAR2_REPO" "$PAR2_BRANCH")
-[[ "$PAR2_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+PAR2_VERSION="$(get_latest_github_release_tag "$PAR2_REPO" true | sed 's/^v//')"
+[[ "$PAR2_VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]]
 
 UNRAR_REPO="EDM115/unrar-alpine"
 UNRAR_VERSION=$(get_latest_github_release_tag "$UNRAR_REPO")
 [[ "$UNRAR_VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]]
 
 SABNZBD_REPO="sabnzbd/sabnzbd"
-SABNZBD_BRANCH="develop"
-SABNZBD_COMMIT=$(get_latest_github_commit "$SABNZBD_REPO" "$SABNZBD_BRANCH")
-[[ "$SABNZBD_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+SABNZBD_VERSION="$(get_latest_github_release_tag "$SABNZBD_REPO" true | sed 's/^v//')"
+[[ "$SABNZBD_VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]]
 
-update_dhi_var "PAR2_COMMIT" "$PAR2_COMMIT"
+update_dhi_var "PAR2_VERSION" "$PAR2_VERSION"
 update_dhi_var "UNRAR_VERSION" "$UNRAR_VERSION"
-update_dhi_var "SABNZBD_COMMIT" "$SABNZBD_COMMIT"
-echo "Latest par2cmdline-turbo commit on $PAR2_REPO ($PAR2_BRANCH): $PAR2_COMMIT"
-echo "Latest unrar-alpine release on $UNRAR_REPO: $UNRAR_VERSION"
-echo "Latest SABnzbd commit on $SABNZBD_REPO ($SABNZBD_BRANCH): $SABNZBD_COMMIT"
+update_dhi_var "SABNZBD_VERSION" "$SABNZBD_VERSION"
+echo "Latest par2cmdline-turbo release: $PAR2_VERSION"
+echo "Latest unrar-alpine release: $UNRAR_VERSION"
+echo "Latest SABnzbd release: $SABNZBD_VERSION"

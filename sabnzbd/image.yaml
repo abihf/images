@@ -4,13 +4,13 @@ name: SABnzbd
 image: ghcr.io/abihf/images/sabnzbd
 variant: runtime
 tags:
-  - ${SABNZBD_COMMIT}
+  - ${SABNZBD_VERSION}
 platforms:
   - linux/amd64
 
 vars:
-  PAR2_COMMIT: "3e60f6fcfed52bf257e79c46deae616cb6135d59"
-  SABNZBD_COMMIT: "38177eca21a0a202b33d12720e36750d505625c4"
+  PAR2_VERSION: "1.5.0"
+  SABNZBD_VERSION: "5.1.3"
   UNRAR_VERSION: "7.3.2"
 
 contents:
@@ -61,8 +61,7 @@ contents:
           - musl-dev
           - python-3.14
         files:
-          - url: git+https://github.com/animetosho/par2cmdline-turbo.git#${PAR2_COMMIT}
-            checksum: ${PAR2_COMMIT}
+          - url: git+https://github.com/animetosho/par2cmdline-turbo.git#v${PAR2_VERSION}
             path: /src/par2
             uid: 0
             gid: 0
@@ -100,8 +99,7 @@ contents:
           - python-3.14
           - python-3.14-dev
         files:
-          - url: git+https://github.com/sabnzbd/sabnzbd.git#${SABNZBD_COMMIT}
-            checksum: ${SABNZBD_COMMIT}
+          - url: git+https://github.com/sabnzbd/sabnzbd.git#${SABNZBD_VERSION}
             path: /src/sabnzbd
             uid: 0
             gid: 0
@@ -138,6 +136,7 @@ contents:
               --include-package=apprise \
               --include-package=babelfish.converters \
               --include-module=Cheetah.DummyTransaction \
+              --nofollow-import-to=ujson \
               --include-package-data=apprise,babelfish,dateutil,guessit,tzdata \
               SABnzbd.py
       outputs:
