@@ -10,8 +10,8 @@ platforms:
 
 vars:
   SONARR_COMMIT: "03f822c78293981e6e1459fbce59d11476b2107f"
-  SONARR_REVISION: "0"
-  SONARR_BRANCH: develop
+  SONARR_REVISION: "12235"
+  SONARR_BRANCH: "develop"
 
 contents:
   repositories:
