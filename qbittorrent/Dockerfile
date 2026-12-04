@@ -60,7 +60,7 @@ RUN \
   ./b2 stage --stagedir=./ --with-headers
 
 # build libtorrent
-ARG LIBBT_COMMIT=12048d6c7032dcf56e6604849c9d4961fb4f7624
+ARG LIBBT_COMMIT=673da50b540615c29fc66cddf9e565ebaa254da6
 ADD --link https://github.com/arvidn/libtorrent.git#${LIBBT_COMMIT} libtorrent
 RUN --mount=type=cache,target=/app/libtorrent/build \
   cd libtorrent && \
