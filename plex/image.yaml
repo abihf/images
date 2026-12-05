@@ -1,0 +1,77 @@
+# syntax=ghcr.io/abihf/cbuild:1-alpine3.24
+
+name: Plex Media Server
+image: ghcr.io/abihf/images/plex
+
+vars:
+  PLEX_URL: "https://downloads.plex.tv/plex-media-server-new/1.43.6.11212-fa660d0cd/debian/plexmediaserver_1.43.6.11212-fa660d0cd_amd64.deb"
+
+contents:
+  repositories:
+    - https://dhi.io/apk/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+  keyring:
+    - https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub
+  packages:
+    - ca-certificates-bundle
+    - gcompat
+    - libelf
+    - libstdc++
+
+  builds:
+    - name: deb
+      contents:
+        packages:
+          - busybox-binsh
+          - dpkg
+        files:
+          - url: ${PLEX_URL}
+            path: /src/plexmediaserver.deb
+            uid: 0
+            gid: 0
+      pipeline:
+        - name: extract deb
+          runs: dpkg -x /src/plexmediaserver.deb /out
+      outputs:
+        - source: /out/usr/lib/plexmediaserver
+          target: /usr/lib/plexmediaserver
+          uid: 0
+          gid: 0
+        - source: /out/usr/share/doc/plexmediaserver
+          target: /usr/share/doc/plexmediaserver
+          uid: 0
+          gid: 0
+        - source: /out/usr/share/applications/plexmediaserver.desktop
+          target: /usr/share/applications/plexmediaserver.desktop
+          uid: 0
+          gid: 0
+        - source: /out/usr/share/pixmaps/plexmediaserver.png
+          target: /usr/share/pixmaps/plexmediaserver.png
+          uid: 0
+          gid: 0
+
+paths:
+  - type: directory
+    path: /config
+    uid: 0
+    gid: 0
+    mode: "0755"
+  # cbuild/BuildKit drop the sticky bit; 1777 isn't possible yet
+  - type: directory
+    path: /tmp
+    uid: 0
+    gid: 0
+    mode: "0777"
+
+environment:
+  PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+  HOME: /config
+  PLEX_MEDIA_SERVER_APPLICATION_SUPPORT_DIR: /config/Library/Application Support
+  PLEX_MEDIA_SERVER_HOME: /usr/lib/plexmediaserver
+  PLEX_MEDIA_SERVER_MAX_PLUGIN_PROCS: "6"
+  LIBVA_DRIVERS_PATH: /usr/lib/dri
+
+cmd:
+  - /usr/lib/plexmediaserver/Plex Media Server

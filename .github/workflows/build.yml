@@ -40,7 +40,7 @@ jobs:
         run: |
           changed="$REQUESTED_IMAGE"
           if [[ -n "$BEFORE" ]]; then
-            changed="$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- '*/Dockerfile' '*/image.yaml' | cut -d/ -f1 | sort -u)"
+            changed="$(git diff --name-only --diff-filter=d "$BEFORE" "$GITHUB_SHA" -- '*/Dockerfile' '*/image.yaml' | cut -d/ -f1 | sort -u)"
           fi
           echo "changed_images=$(jq -R -s -c '[splits("\\s+")] | map(select(. != ""))' <<< "$changed")" >> $GITHUB_OUTPUT
 

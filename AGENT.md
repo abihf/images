@@ -1,17 +1,17 @@
-# AGENT.md: Building secure images on dhi.io
+# AGENT.md: Building secure images
 
-Rules for adding or changing images in this repo. Base images come from Docker Hardened Images (`dhi.io`). Look at an existing image (`sonarr`, `restic`, `suwayomi`) before writing a new one.
+Rules for adding or changing images in this repo. Alpine images are built with the cbuild BuildKit frontend from `image.yaml`. Debian, Ubuntu and speedtest images stay on Dockerfiles, with base images from Docker Hardened Images (`dhi.io`). Look at an existing image (`sonarr`, `restic`, `suwayomi`) before writing a new one.
 
 ## Layout
 
 ```
 <app>/
-  image.yaml   # the image, as a DHI definition (preferred), or
+  image.yaml   # the image, as a cbuild definition (preferred), or
   Dockerfile   # the image, as a classic build
   update.sh    # bumps versions in image.yaml vars or Dockerfile ARGs
-utils.sh       # helpers: get_latest_github_release_tag, get_latest_github_commit, update_docker_arg, update_dhi_var
+utils.sh       # helpers: get_latest_github_release_tag, get_latest_github_commit, get_github_tag_commit, update_docker_arg, update_dhi_var
 update-all.sh  # runs every */update.sh
-dhi.spec.json  # JSON schema for image.yaml, used for validation
+dhi.spec.json  # JSON schema for DHI image.yaml files (cbuild schema pending)
 ```
 
 - Published to `ghcr.io/abihf/images/<app>` (`:latest` and `:<git sha>`), `linux/amd64` only.
@@ -21,28 +21,26 @@ dhi.spec.json  # JSON schema for image.yaml, used for validation
 
 ## Choosing a base
 
-- Use `dhi.io/...` for every stage. The exception is `ubuntu-dev`, which is a dev image and pins `ubuntu` by digest.
+- Alpine `image.yaml` images have no base image: the runtime contains only the packages you list in `contents.packages`.
+- Dockerfile images use `dhi.io/...` for every stage. The exception is `ubuntu-dev`, which is a dev image and pins `ubuntu` by digest.
 - **Runtime stage:** use the smallest DHI image that already contains what the app needs, for example `dhi.io/eclipse-temurin:27-alpine` for a JAR. Use `dhi.io/alpine-base:<ver>-dev` only if you must `apk add` something.
 - **Build stages:** use `-dev` or `-sdk` variants, for example `golang:*-alpine*-dev`, `dotnet:*-sdk-alpine*` and `node:*-alpine*-dev`. Never ship them as the final stage.
 - Pin the exact tag (`3.24`, `1.26-alpine3.24-dev`). Never use `latest`. For non-DHI bases, also pin `@sha256:` and write an `update.sh` that refreshes it.
 - Check that the tag exists first: `docker buildx imagetools inspect dhi.io/<name>:<tag>`. This needs `docker login dhi.io`.
 
-## DHI YAML definitions
+## cbuild YAML definitions
 
-A Docker Hardened Image definition is a declarative YAML file, built by the `dhi.io/build` frontend instead of the Dockerfile parser. Prefer it for new images. Use `Dockerfile` only when the build needs something the definition cannot express.
+An Alpine image definition is a declarative YAML file, built by the cbuild frontend (https://github.com/abihf/cbuild) instead of the Dockerfile parser. Prefer it for new Alpine images. Use `Dockerfile` only when the build needs something the definition cannot express.
+
+cbuild rejects unknown keys, so there are no `variant`, `tags` or `platforms` fields; the image is always `linux/amd64`.
 
 ### Skeleton
 
 ```yaml
-# syntax=dhi.io/build:2-alpine3.24
+# syntax=ghcr.io/abihf/cbuild:1-alpine3.24
 
 name: My App
 image: ghcr.io/abihf/images/my-app
-variant: runtime
-tags:
-  - ${APP_VERSION}
-platforms:
-  - linux/amd64
 
 vars:
   APP_VERSION: "1.2.3"
@@ -55,7 +53,6 @@ contents:
   keyring:
     - https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub
   packages:
-    - '!busybox'
     - ca-certificates-bundle
     - tini
   builds:
@@ -63,20 +60,18 @@ contents:
       contents:
         packages:
           - busybox-binsh
-          - libarchive-tools
         files:
           - url: https://github.com/org/app/releases/download/v${APP_VERSION}/app_${APP_VERSION}.tar.gz
-            path: /app.tar.gz
+            path: /app
+            extract: tar
             uid: 0
             gid: 0
       pipeline:
-        - name: extract
-          runs: |
-            set -eux -o pipefail
-            bsdtar -xf /app.tar.gz -C /
+        - name: fix mode
+          runs: chmod 0755 /app/app
       outputs:
-        - source: /app
-          target: /app
+        - source: /app/app
+          target: /usr/bin/app
           uid: 0
           gid: 0
 
@@ -102,7 +97,6 @@ paths:
 environment:
   SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
 
-work-dir: /app
 ports:
   - 8080/tcp
 
@@ -110,34 +104,43 @@ entrypoint:
   - /sbin/tini
   - --
 cmd:
-  - /app/app
+  - /usr/bin/app
   - --data=/config
 ```
 
 ### Rules and gotchas
 
-- The `# syntax=` line selects the frontend version and the distro: `2-alpine3.24`, `2-alpine3.23`, `2-debian13`, and so on. It must match the package repositories.
-- `variant: runtime` is the production image. Set `accounts.run-as: nonroot` (UID 65532), exclude the shell and package manager, and do anything that needs them in `contents.builds`, copying only the resulting files into the image with `outputs`.
-- Package exclusions use `!`: `- '!busybox'`, `- '!busybox-binsh'`, `- '!ssl_client'`. Exclude the shell and package manager unless the app really needs them, then check with `docker export <container> | tar -t`.
-- Alpine's `icu-data-en` depends on `/bin/sh`; use `icu-data-full` instead to keep BusyBox out. ICU data is the largest library cost, so only add it when the app needs it.
-- A build stage's pipeline runs with `/bin/sh`, so include `busybox-binsh` in that stage's `packages`. Pipeline steps have no network by default; add `privileged: true` for `pip`, `npm`, `dotnet restore` and similar downloads. Keep it off for compile and assemble steps.
-- Downloads use `files`, not `curl`: `url`, `path`, `uid`, `gid`, optional `checksum` (a `sha256:` digest or, for `git+https://...#<commit>` URLs, the commit). Use `git+https://github.com/org/repo.git#${COMMIT}` with `checksum: ${COMMIT}` for source checkouts.
-- `contents.builds[].caches` is a list of `{path, sharing}`. Use `sharing: locked` for dependency caches that must not be written concurrently.
+- The `# syntax=` line selects the frontend version and the distro: `ghcr.io/abihf/cbuild:1-alpine3.24`. It must match the package repositories.
+- The runtime image gets only the packages in `contents.packages`, so there is no shell unless you list one (for example `busybox-binsh`). Declare `accounts` with a nonroot user (UID 65532). Set `run-as: nonroot` when the app can run unprivileged; images that need root (for example restic reading backup sources, adguardhome binding ports 53 and 80, plex, qbittorrent) omit `run-as` and keep root as before. Do anything that needs a shell, compiler or fetch in `contents.builds`, copying only the resulting files into the image with build-level `outputs`.
+- Gotcha: if a runtime package depends on `/bin/sh`, apk installs a shell provider (`busybox-binsh`, `dash-binsh` and `yash-binsh` all pull in busybox), so `!busybox-binsh` doesn't work. Check the dependency tree first. To avoid it, stage the needed libraries from a build stage (see qbittorrent). `icu-data-full` avoids `icu-data-en`'s `/bin/sh` dependency.
+- Staged libraries have no apk database entries, so Trivy and the SBOM won't see them. Rebuild when Alpine ships fixes for them.
+- Build stages have their own `contents.packages` and `contents.files`. Top-level `contents.files` are not visible inside builds; a build sees only its own files and other builds' content through `imports`.
+- Pipeline steps have no network by default. Add `network: true` only to steps that fetch dependencies (`npm ci`, `go mod download`, `pip`). Keep it off for compile and assemble steps.
+- Downloads use `contents.files` (top-level or per-build), not `curl`. Each entry has `url`, `path`, `uid`, `gid`, optional `checksum` (64 hex, optionally `sha256:`-prefixed) and optional `extract: tar|zip`. With `extract`, `path` is the directory the archive unpacks into; without it, `path` is the destination file. HTTPS sources need no `network: true`.
+- `mode` (octal string, e.g. `"0755"`) sets the permissions of a plain HTTPS file; the default is `"0644"`. Not allowed with `extract` or on git sources. For an extracted archive, `chmod` in a pipeline step (see the example below).
+- Git sources use `git+https://github.com/org/repo.git#${COMMIT}`, where `COMMIT` is a full 40- or 64-hex commit SHA; tags and branches are rejected. `checksum` is optional and, if set, must equal `${COMMIT}`. Git sources cannot use `extract` or `mode`.
+- `keep-git-dir: true` on a git source keeps its `.git` directory. Use it only when the build needs git metadata, for example adguardhome's `version.sh`. It is omitted by default.
+- Tags are not commits, so a tag-pinned source needs a `*_COMMIT` var. `update.sh` resolves it with `get_github_tag_commit` and keeps the `*_VERSION` var only if it is used for metadata.
+- Caches are per step: `pipeline[].caches` is a list of `{path, id?}`. They are mutable accelerators that may start empty; required artifacts must go in `outputs`.
+- A step with `cache-key` is selective: it reuses results when only unrelated source changes. Its `cache-key` (`files`, `globs`, `vars`, `packages`) lists the inputs that decide reuse, and its build needs an explicit clean, absolute, non-root `work-dir`; step caches must not overlap that `work-dir`. Only `cache-key` steps may declare step `outputs`, which keep the step's results for later steps.
+- `imports` mounts another build's files read-only into a step (`from`, `source`, `target`). Imports are not copied into the runtime image.
 - For a stage that installs Python wheels, add the interpreter's headers (`python-3.14-dev` on Alpine) or Nuitka/C extensions will not compile.
-- `paths` creates files (`type: file` with `content`), directories (`type: directory`), and symlinks (`type: symlink`). Set `uid`/`gid`/`mode` explicitly; modes are octal strings such as `"0755"`.
+- `paths` creates files (`type: file` with `content`) or directories (`type: directory`). Set `uid`/`gid`/`mode` explicitly; modes are octal strings such as `"0755"`.
+- cbuild runtime images have no `/tmp` unless you declare it. When the app writes temp files, add a `paths` entry `type: directory`, `path: /tmp`, `mode: "0777"`. cbuild does not keep the sticky bit, so `1777` is not applied.
 - There is no `volumes` field. The frontend does not emit Docker `VOLUME` metadata, so create the directory with `paths` and document the mount. Containers that need persistence must mount `/config` explicitly.
-- `tags` and other values support `${VAR}` from `vars`. Keep the version in `vars` so `update_dhi_var` can rewrite it.
+- `${VAR}` interpolation works in spec fields such as `url`, `checksum`, `path`, `environment`, `cmd` and `accounts`. It does not work inside `runs` or in `vars` values; use shell variables in `runs`. Keep versions in `vars` so `update_dhi_var` can rewrite them.
 - `entrypoint`/`cmd` are exec-form lists. Use absolute paths for binaries copied in at build time.
 - `environment` sets image env vars; `work-dir` sets the working directory.
 
 ### Validate and build
 
 ```bash
-mise exec -- yajsv -s dhi.spec.json <app>/image.yaml
-docker buildx build --platform linux/amd64 -f <app>/image.yaml -t my-app:test --load <app>
+docker buildx build --platform linux/amd64 -f <app>/image.yaml --load -t <app>:local <app>
 ```
 
-The `.vscode/settings.json` config points the YAML extension at the same schema for inline validation. `dhi.spec.json` is the schema from the catalog, vendored into this repo.
+Local frontend changes are tested with a locally built cbuild frontend; see the cbuild README.
+
+`mise exec -- yajsv -s dhi.spec.json <app>/image.yaml` is the schema check for DHI definitions. It is pending a cbuild schema, so it does not yet validate `image.yaml` files for cbuild. The `.vscode/settings.json` config points the YAML extension at `dhi.spec.json` for inline validation, which has the same limitation for cbuild files.
 
 ## Multi-stage pattern
 
@@ -151,11 +154,17 @@ In `image.yaml`, stages are `contents.builds` and artifacts move into the image 
 5. Make the binary small and reproducible, for example Go `-ldflags "-s -w" --trimpath`. Target `GOAMD64=v3`, since only amd64 is built.
 6. Use `ADD --link` and `COPY --link` so layers stay independent and cache well.
 
+cbuild equivalents, in `image.yaml`:
+
+- Build-level `environment` sets `SOURCE_DATE_EPOCH: "0"` (and other build env) for a build.
+- Step `caches` (`pipeline[].caches`) replace cache mounts.
+- Build-level `outputs` copy artifacts into the runtime image. Step-level `outputs` are only for `cache-key` steps (see Rules).
+
 ## Runtime hardening
 
 These rules apply to both formats; the syntax below is Dockerfile, with `contents.packages`, `entrypoint`, `paths`, and `environment` as the `image.yaml` equivalents.
 
-- **Non-root:** DHI images already define a `nonroot` user. Don't switch back to root in the final stage. Files copied in must be readable and, where needed, executable by that user. Use `--chmod=0755` or `--chmod=0644` on `ADD` and `COPY`. Most past permission bugs (e.g. `suwayomi`) came from missing `--chmod`.
+- **Non-root:** Dockerfile images on DHI already define a `nonroot` user. cbuild images declare `accounts` with a nonroot user (uid/gid 65532). Set `run-as: nonroot` when the app can run unprivileged; images that need root omit `run-as` and stay root, as before. Don't switch to root in the final stage unless the app needs it. Files copied in must be readable and, where needed, executable by that user. Use `--chmod=0755` or `--chmod=0644` on `ADD` and `COPY`. Most past permission bugs (e.g. `suwayomi`) came from missing `--chmod`.
 - **Packages:** install the minimum, with `apk add --no-cache`. Don't add shells, compilers, curl, wget or sudo to the final stage.
 - **Writable paths:** declare data paths with `VOLUME` or document them. The app must not need to write anywhere else. Set `HOME` or app data paths explicitly if the app writes to home.
 - **PID 1:** use `tini` as the entrypoint for apps that spawn children: `ENTRYPOINT ["tini", "--"]`.
@@ -166,10 +175,18 @@ These rules apply to both formats; the syntax below is Dockerfile, with `content
 
 ## Supply chain
 
-- Fetch sources at a pinned commit or tag: `ADD --link https://github.com/org/repo.git#${COMMIT} /app` for a Dockerfile, or `files: [{url: "git+https://github.com/org/repo.git#${COMMIT}", checksum: ${COMMIT}, path: ...}]` for `image.yaml`. Release binaries go through a pinned version variable.
+- Fetch sources at a pinned commit or tag: `ADD --link https://github.com/org/repo.git#${COMMIT} /app` for a Dockerfile. For `image.yaml`, pin a commit in `contents.files`:
+
+  ```yaml
+  files:
+    - url: git+https://github.com/org/repo.git#${COMMIT}
+      path: /app
+  ```
+
+  Release binaries go through a pinned version variable.
 - No `curl | sh`, no unpinned downloads, and no `latest`.
 - Every version, commit and digest lives in a variable so `update.sh` can rewrite it: `ARG NAME=value` on its own line in a Dockerfile, `NAME: "value"` under `vars:` in `image.yaml`.
-- Redeclare an `ARG` inside each stage that uses it. In `image.yaml`, `${VAR}` substitution is available throughout the file.
+- Redeclare an `ARG` inside each stage that uses it (Dockerfile only). In `image.yaml`, `${VAR}` works in spec fields but not in `runs` or `vars`.
 
 ## update.sh
 
@@ -186,24 +203,19 @@ echo "Updated app to $VERSION"
 
 - `update.sh` must be idempotent and must only touch version values: `vars` entries in `image.yaml` or `ARG` lines in a `Dockerfile`.
 - `update_dhi_var` rewrites only the named key inside the `vars:` block, so two images can share a `vars` name without collisions.
-- Validate fetched versions before writing them, for example `[[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){3}$ ]]` for a 4-part release or `[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]` for a commit. An empty API response must fail instead of blanking the file.
+- Validate fetched versions before writing them, for example `[[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){3}$ ]]` for a 4-part release or `[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]` for a commit. An empty API response must fail instead of blanking the file. `get_github_tag_commit` already checks the SHA and fails on an empty response.
 - `update-all.sh` picks up every `*/update.sh` automatically.
 - Commit messages are `<app>: <change>`, for example `suwayomi: fix jar permissions`.
 
 ## Minimal example
 
-DHI YAML (`<app>/image.yaml`), the default choice:
+cbuild YAML (`<app>/image.yaml`), the default choice:
 
 ```yaml
-# syntax=dhi.io/build:2-alpine3.24
+# syntax=ghcr.io/abihf/cbuild:1-alpine3.24
 
 name: My App
 image: ghcr.io/abihf/images/my-app
-variant: runtime
-tags:
-  - ${APP_VERSION}
-platforms:
-  - linux/amd64
 
 vars:
   APP_VERSION: "1.2.3"
@@ -216,9 +228,6 @@ contents:
   keyring:
     - https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub
   packages:
-    - '!busybox'
-    - '!busybox-binsh'
-    - '!ssl_client'
     - ca-certificates-bundle
     - tini
   builds:
@@ -226,20 +235,18 @@ contents:
       contents:
         packages:
           - busybox-binsh
-          - libarchive-tools
         files:
           - url: https://github.com/org/app/releases/download/v${APP_VERSION}/app_${APP_VERSION}.tar.gz
-            path: /app.tar.gz
+            path: /app
+            extract: tar
             uid: 0
             gid: 0
       pipeline:
-        - name: extract
-          runs: |
-            set -eux -o pipefail
-            bsdtar -xf /app.tar.gz -C /
+        - name: fix mode
+          runs: chmod 0755 /app/app
       outputs:
-        - source: /app
-          target: /app
+        - source: /app/app
+          target: /usr/bin/app
           uid: 0
           gid: 0
 
@@ -262,7 +269,6 @@ paths:
     gid: 65532
     mode: "0755"
 
-work-dir: /app
 ports:
   - 8080/tcp
 
@@ -270,7 +276,7 @@ entrypoint:
   - /sbin/tini
   - --
 cmd:
-  - /app/app
+  - /usr/bin/app
   - --config
   - /config
 ```
@@ -300,11 +306,11 @@ CMD ["app", "--config", "/config"]
 
 Run these before committing:
 
-1. The definition validates: `mise exec -- yajsv -s dhi.spec.json <app>/image.yaml` when the image has one.
+1. The definition validates: `mise exec -- yajsv -s dhi.spec.json <app>/image.yaml` for DHI definitions. The yajsv check is pending a cbuild schema, so cbuild `image.yaml` files rely on step 2 for validation.
 2. The build succeeds: `docker buildx build --platform linux/amd64 -f <app>/image.yaml -t <app>:test --load <app>`, or `docker build ./<app>` for a Dockerfile.
-3. The container runs as non-root: `docker inspect <image> --format '{{.Config.User}}'` reports `65532`.
+3. Images with `run-as: nonroot` run as non-root: `docker inspect <image> --format '{{.Config.User}}'` reports `nonroot` (cbuild writes the name, not the UID, into the image config). Images that omit `run-as` run as root; note that in the PR.
 4. The app starts and can write to its volume paths when run as the intended user, with a fresh volume mounted at its data path.
-5. The runtime image contains no shell, package manager, or build tools: `docker export <container> | tar -t` shows no `busybox`, `sh`, `apk`, compilers, or package caches.
+5. The runtime image contains no shell, package manager, or build tools: `docker export <container> | tar -t` shows no `busybox`, `sh`, `apk`, compilers, or package caches. Exception: restic keeps busybox (shell parity). qbittorrent has no shell: Qt and its libraries are staged from its build stage. List kept packages in `contents.packages` and note them in the PR.
 6. `trivy image <image>` shows no new CRITICAL or HIGH findings. If a finding is unfixable, note why in the PR.
 7. `docker images` shows a size in line with similar images here. If it is much larger, something build-only leaked into the final stage.
 8. `bash <app>/update.sh` runs cleanly, changes only the version values, and is idempotent when run twice.

@@ -1,0 +1,67 @@
+# syntax=ghcr.io/abihf/cbuild:1-alpine3.24
+
+name: Tautulli
+image: ghcr.io/abihf/images/tautulli
+
+vars:
+  TAUTULLI_VERSION: "2.19.1"
+  TAUTULLI_COMMIT: "5bab508b47690147ec1446a6370365190d51e1cf"
+
+contents:
+  repositories:
+    - https://dhi.io/apk/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+  keyring:
+    - https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub
+  packages:
+    - ca-certificates-bundle
+    - python-3.14
+    - tzdata
+  files:
+    - url: git+https://github.com/Tautulli/Tautulli.git#${TAUTULLI_COMMIT}
+      path: /app
+      uid: 0
+      gid: 0
+
+accounts:
+  run-as: nonroot
+  users:
+    - name: nonroot
+      uid: 65532
+      gid: 65532
+  groups:
+    - name: nonroot
+      gid: 65532
+      members:
+        - nonroot
+
+paths:
+  - type: directory
+    path: /config
+    uid: 65532
+    gid: 65532
+    mode: "0755"
+  - type: directory
+    path: /tmp
+    uid: 0
+    gid: 0
+    mode: "0777" # cbuild/BuildKit drop the sticky bit; 1777 isn't possible yet
+
+environment:
+  TAUTULLI_DOCKER: "True"
+  TZ: UTC
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+
+work-dir: /app
+ports:
+  - 8181/tcp
+
+cmd:
+  - python3
+  - Tautulli.py
+  - --nolaunch
+  - --datadir
+  - /config
