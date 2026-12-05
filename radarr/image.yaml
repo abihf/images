@@ -1,12 +1,7 @@
-# syntax=dhi.io/build:2-alpine3.24
+# syntax=ghcr.io/abihf/cbuild:1-alpine3.24
 
 name: Radarr
 image: ghcr.io/abihf/images/radarr
-variant: runtime
-tags:
-  - ${RADARR_VERSION}
-platforms:
-  - linux/amd64
 
 vars:
   RADARR_VERSION: "7.0.3.10918"
@@ -29,26 +24,23 @@ contents:
     - libssl3
     - libstdc++
     - tini
+    - zlib
   builds:
     - name: radarr
       contents:
-        repositories:
-          - https://dl-cdn.alpinelinux.org/alpine/v3.24/main
         packages:
           - busybox-binsh
-          - libarchive-tools
         files:
           - url: https://github.com/Radarr/Radarr/releases/download/v${RADARR_VERSION}/Radarr.master.${RADARR_VERSION}.linux-musl-core-x64.tar.gz
-            path: /radarr.tar.gz
+            path: /src
+            extract: tar
             uid: 0
             gid: 0
       pipeline:
-        - name: extract release
-          runs: |
-            set -eux -o pipefail
-            bsdtar -xf /radarr.tar.gz -C / --exclude Radarr/Radarr.Update
+        - name: drop updater
+          runs: rm -rf /src/Radarr/Radarr.Update
       outputs:
-        - source: /Radarr
+        - source: /src/Radarr
           target: /app/bin
           uid: 0
           gid: 0
@@ -81,6 +73,11 @@ paths:
     uid: 65532
     gid: 65532
     mode: "0755"
+  - type: directory
+    path: /tmp
+    uid: 0
+    gid: 0
+    mode: "0777" # cbuild/BuildKit drop the sticky bit; 1777 isn't possible yet
 
 environment:
   COMPlus_EnableDiagnostics: "0"

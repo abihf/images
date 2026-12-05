@@ -1,0 +1,166 @@
+# syntax=ghcr.io/abihf/cbuild:1-alpine3.24
+
+name: qBittorrent
+image: ghcr.io/abihf/images/qbittorrent
+
+vars:
+  LIBBT_VERSION: "2.0.16"
+  LIBBT_COMMIT: "0a49da5d07a961b8f3e423a3a2ca83517ad8b37d"
+  QBT_VERSION: "5.3.1"
+  QBT_COMMIT: "f3cfbccd42dc07e7aa174b525f6d6dfd2d0595a0"
+
+contents:
+  repositories:
+    - https://dhi.io/apk/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+  keyring:
+    - https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub
+  # Qt is staged by the qbittorrent build, not installed here: qt6-qtbase -> glib
+  # requires a /bin/sh provider (a shell).
+  packages:
+    - '!busybox'
+    - '!busybox-binsh'
+    - '!ssl_client'
+    - ca-certificates-bundle
+    - icu-data-full
+    - tini
+    - tzdata
+  builds:
+    - name: libtorrent
+      work-dir: /src/libtorrent
+      environment:
+        CC: clang
+        CXX: clang++
+        AR: llvm-ar
+        CFLAGS: "-march=x86-64-v3 -pipe -fstack-clash-protection -fstack-protector-strong -fno-plt -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -flto=thin -fuse-ld=lld"
+        CXXFLAGS: "-march=x86-64-v3 -pipe -fstack-clash-protection -fstack-protector-strong -fno-plt -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -flto=thin -fuse-ld=lld"
+        LDFLAGS: "-gz -Wl,-O1,--as-needed,--sort-common,-z,now,-z,pack-relative-relocs,-z,relro"
+        SOURCE_DATE_EPOCH: "0"
+      contents:
+        packages:
+          - boost-dev
+          - busybox-binsh
+          - build-base
+          - clang
+          - cmake
+          - extra-cmake-modules
+          - git
+          - llvm-dev
+          - lld
+          - ninja
+          - openssl-dev
+          - qt6-qtbase-dev
+          - qt6-qtbase-private-dev
+          - qt6-qttools-dev
+          - zlib-dev
+        files:
+          - url: git+https://github.com/arvidn/libtorrent.git#${LIBBT_COMMIT}
+            path: /src/libtorrent
+            uid: 0
+            gid: 0
+      pipeline:
+        - name: configure and build libtorrent
+          runs: |
+            set -eux -o pipefail
+            cmake -B build -G Ninja \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_CXX_STANDARD=20 \
+              -DCMAKE_INSTALL_PREFIX=/opt/libtorrent \
+              -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
+              -Ddeprecated-functions=OFF
+            cmake --build build -j "$(nproc)"
+            cmake --install build
+    - name: qbittorrent
+      work-dir: /src/qBittorrent
+      environment:
+        CC: clang
+        CXX: clang++
+        AR: llvm-ar
+        CFLAGS: "-march=x86-64-v3 -pipe -fstack-clash-protection -fstack-protector-strong -fno-plt -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -flto=thin -fuse-ld=lld"
+        CXXFLAGS: "-march=x86-64-v3 -pipe -fstack-clash-protection -fstack-protector-strong -fno-plt -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -flto=thin -fuse-ld=lld"
+        LDFLAGS: "-gz -Wl,-O1,--as-needed,--sort-common,-z,now,-z,pack-relative-relocs,-z,relro"
+        SOURCE_DATE_EPOCH: "0"
+      contents:
+        packages:
+          - boost-dev
+          - busybox-binsh
+          - build-base
+          - clang
+          - cmake
+          - extra-cmake-modules
+          - git
+          - llvm-dev
+          - lld
+          - ninja
+          - openssl-dev
+          - qt6-qtbase-dev
+          - qt6-qtbase-private-dev
+          - qt6-qttools-dev
+          - zlib-dev
+        files:
+          - url: git+https://github.com/qbittorrent/qBittorrent.git#${QBT_COMMIT}
+            path: /src/qBittorrent
+            uid: 0
+            gid: 0
+      pipeline:
+        - name: configure and build qBittorrent
+          imports:
+            - from: libtorrent
+              source: /opt/libtorrent
+              target: /opt/libtorrent
+          runs: |
+            set -eux -o pipefail
+            cmake -B build -G Ninja \
+              -DCMAKE_PREFIX_PATH=/opt/libtorrent \
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DCMAKE_INSTALL_PREFIX=/usr \
+              -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
+              -DGUI=OFF
+            cmake --build build -j "$(nproc)"
+            cmake --install build
+            # Stage the binary, the Qt plugins it loads and their shared-library closure,
+            # at their original paths. ld-musl --list resolves the closure recursively.
+            stage=/stage
+            mkdir -p "$stage"
+            # musl reports a missing dep on stderr ("Error loading shared library X ...") and exits 127.
+            ldout=$(for f in /usr/bin/qbittorrent-nox /usr/lib/qt6/plugins/sqldrivers/libqsqlite.so /usr/lib/qt6/plugins/tls/*.so; do /lib/ld-musl-x86_64.so.1 --list "$f" 2>&1; done)
+            case "$ldout" in *'Error loading shared library'*) echo "unresolved library" >&2; exit 1 ;; esac
+            libs=$(printf '%s\n' "$ldout" | awk '/=>/ {print $3}' | grep '^/' | grep -v -E '/(libc\.musl|ld-musl)' | sort -u)
+            # -L: soname paths become real files, not symlinks into a missing target.
+            for f in /usr/bin/qbittorrent-nox /usr/lib/qt6/plugins/sqldrivers/libqsqlite.so /usr/lib/qt6/plugins/tls/*.so $libs; do
+              cp -L --parents "$f" "$stage"
+            done
+            # Everything must land under /stage/usr.
+            [ -z "$(find "$stage" -mindepth 1 -maxdepth 1 ! -name usr)" ] || { echo "staged files outside /usr" >&2; exit 1; }
+            find "$stage" -type f | sort
+      outputs:
+        - source: /stage/usr/bin/qbittorrent-nox
+          target: /usr/bin/qbittorrent-nox
+          uid: 0
+          gid: 0
+        - source: /stage/usr/lib
+          target: /usr/lib
+          uid: 0
+          gid: 0
+
+paths:
+  - type: directory
+    path: /config
+    uid: 0
+    gid: 0
+    mode: "0755"
+  - type: directory
+    path: /tmp
+    uid: 0
+    gid: 0
+    mode: "0777" # cbuild/BuildKit drop the sticky bit; 1777 isn't possible yet
+
+entrypoint:
+  - /sbin/tini
+  - --
+cmd:
+  - /usr/bin/qbittorrent-nox
+  - --webui-port=8080
+  - --profile=/config

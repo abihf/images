@@ -14,7 +14,6 @@ A collection of hardened Docker images for various applications, automatically b
 | [SABnzbd](https://sabnzbd.org/) | Usenet binary newsreader |
 | [qBittorrent](https://www.qbittorrent.org/) | BitTorrent client |
 | [AdGuardHome](https://adguard.com/adguard-home/) | DNS sinkhole & ad blocker |
-| [Navidrome](https://www.navidrome.org/) | Music server |
 | [Tautulli](https://www.tautulli.com/) | Plex Media Server monitoring, analytics and notifications |
 | [Restic](https://restic.net/) | Fast, secure backup program |
 | [Speedtest](https://github.com/librespeed/speedtest-rust) | Network speed testing (librespeed-rs) |
@@ -42,27 +41,21 @@ docker pull ghcr.io/abihf/images/overseerr:abc123def456
 
 ## 🔨 Building Locally
 
-Most applications have a Dockerfile in their respective directories:
+Alpine images are defined in `image.yaml` and built with the [cbuild](https://github.com/abihf/cbuild) BuildKit frontend, selected by each file's `# syntax` line:
 
 ```bash
-# Build an image locally
-cd <application>/
-docker build -t my-custom-image .
-
-# Example: Build Plex with Plex Pass
-cd plex/
-docker build -t my-plex .
-```
-
-Radarr, Sonarr, Prowlarr, Lidarr, and SABnzbd use Docker Hardened Images definitions:
-
-```bash
-docker login dhi.io
 docker buildx build --platform linux/amd64 -f radarr/image.yaml -t my-radarr --load radarr
 docker run --rm -p 7878:7878 -v radarr-config:/config my-radarr
 ```
 
-These images run as UID 65532. Mount a volume at `/config` to persist data; for a bind mount, make sure this UID can write to it.
+Alpine images that set `run-as: nonroot` in `image.yaml` run as UID 65532; the others run as root. Mount a volume at `/config` to persist data; for a bind mount, make sure the image's user can write to it.
+
+Speedtest, Suwayomi and ubuntu-dev are built from their `Dockerfile`:
+
+```bash
+cd suwayomi/
+docker build -t my-suwayomi .
+```
 
 ## 🔄 CI/CD
 
@@ -86,16 +79,16 @@ Each build produces two tags:
 
 ## 🏗️ Architecture
 
-- **Base Images**: Uses hardened base images from `dhi.io`
+- **Base Images**: Alpine images are built with cbuild and contain only the packages they list. Dockerfile images (Speedtest, Suwayomi, ubuntu-dev) use hardened base images from `dhi.io`
 - **Platform**: Built for `linux/amd64`
 - **Compression**: estargz for faster cold starts
 - **Security**: Attestation signatures for verifiable builds
 
 ## 📝 Adding a New Image
 
-1. Create a new directory with the application name
-2. Add a `Dockerfile`
-3. Create a workflow file in `.github/workflows/`:
+1. Create a directory named after the application
+2. Add an `image.yaml` (cbuild, for Alpine images) or a `Dockerfile` (other bases), and an `update.sh` that bumps its versions. See [AGENT.md](AGENT.md).
+3. CI picks up the new directory automatically; no workflow file is needed
 4. Update this README with the new application
 
 ## 🔐 Required Secrets

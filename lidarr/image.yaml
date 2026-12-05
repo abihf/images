@@ -1,12 +1,7 @@
-# syntax=dhi.io/build:2-alpine3.24
+# syntax=ghcr.io/abihf/cbuild:1-alpine3.24
 
 name: Lidarr
 image: ghcr.io/abihf/images/lidarr
-variant: runtime
-tags:
-  - ${LIDARR_VERSION}
-platforms:
-  - linux/amd64
 
 vars:
   LIDARR_VERSION: "3.1.6.5079"
@@ -29,24 +24,23 @@ contents:
     - libssl3
     - libstdc++
     - tini
+    - zlib
   builds:
     - name: lidarr
       contents:
         packages:
           - busybox-binsh
-          - libarchive-tools
         files:
           - url: https://github.com/Lidarr/Lidarr/releases/download/v${LIDARR_VERSION}/Lidarr.master.${LIDARR_VERSION}.linux-musl-core-x64.tar.gz
-            path: /lidarr.tar.gz
+            path: /src
+            extract: tar
             uid: 0
             gid: 0
       pipeline:
-        - name: extract release
-          runs: |
-            set -eux -o pipefail
-            bsdtar -xf /lidarr.tar.gz -C / --exclude Lidarr/Lidarr.Update
+        - name: drop updater
+          runs: rm -rf /src/Lidarr/Lidarr.Update
       outputs:
-        - source: /Lidarr
+        - source: /src/Lidarr
           target: /app/bin
           uid: 0
           gid: 0
@@ -79,6 +73,11 @@ paths:
     uid: 65532
     gid: 65532
     mode: "0755"
+  - type: directory
+    path: /tmp
+    uid: 0
+    gid: 0
+    mode: "0777" # cbuild/BuildKit drop the sticky bit; 1777 isn't possible yet
 
 environment:
   COMPlus_EnableDiagnostics: "0"

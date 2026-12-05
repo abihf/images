@@ -4,7 +4,7 @@ env_file="$(dirname "$0")/../.env"
 
 GITHUB_API="https://api.github.com"
 
-function github_api_headers() {
+function github_curl() {
   local headers=(
     -H "Accept: application/vnd.github+json"
     -H "X-GitHub-Api-Version: 2022-11-28"
@@ -14,23 +14,39 @@ function github_api_headers() {
     headers+=(-H "Authorization: Bearer $GITHUB_TOKEN")
   fi
 
-  echo "${headers[@]}"
+  curl -sL "${headers[@]}" "$@"
 }
 
 function get_latest_github_commit() {
   local repo="$1"
   local branch="${2:-main}"
 
-  curl -sL $(github_api_headers) \
+  github_curl \
     "${GITHUB_API}/repos/${repo}/commits?per_page=1&sha=${branch}" | \
     jq -r '.[0].sha'
+}
+
+function get_github_tag_commit() {
+  local repo="$1"
+  local tag="$2"
+
+  local type sha
+  read -r type sha < <(github_curl "${GITHUB_API}/repos/${repo}/git/ref/tags/${tag}" | jq -r '.object | "\(.type // "") \(.sha // "")"')
+
+  # annotated tags point to a tag object; peel it to the commit
+  if [ "$type" = "tag" ]; then
+    read -r type sha < <(github_curl "${GITHUB_API}/repos/${repo}/git/tags/${sha}" | jq -r '.object | "\(.type // "") \(.sha // "")"')
+  fi
+
+  [ "$type" = "commit" ] && [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "could not resolve $repo@$tag to a commit" >&2; return 1; }
+  echo "$sha"
 }
 
 function get_latest_github_release_tag() {
   local repo="$1"
   local only_release="${2:-false}"
 
-  curl -sL $(github_api_headers) \
+  github_curl \
     "${GITHUB_API}/repos/${repo}/releases?per_page=10" | \
     jq -r --arg only_release "$only_release" '
       if $only_release == "true" then
@@ -45,7 +61,7 @@ function get_number_of_commits() {
   local repo="$1"
   local branch="${2:-main}"
 
-  curl -sIL $(github_api_headers) \
+  github_curl -I \
     "${GITHUB_API}/repos/${repo}/commits?per_page=1&sha=${branch}" \
     | grep -i '^Link:' | sed -E 's/^.*&page=([0-9]+)>; rel="last".*$/\1/'
 }

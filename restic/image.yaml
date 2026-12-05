@@ -1,0 +1,73 @@
+# syntax=ghcr.io/abihf/cbuild:1-alpine3.24
+
+name: Restic
+image: ghcr.io/abihf/images/restic
+
+vars:
+  RESTIC_VERSION: "0.20.0"
+  RESTIC_COMMIT: "9c88ff768f10c192dc6a87619a65a16374080e33"
+
+contents:
+  repositories:
+    - https://dhi.io/apk/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/main
+    - https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+  keyring:
+    - https://dhi.io/keyring/dhi-apk@docker-0F81AD7700D99184.rsa.pub
+  packages:
+    - busybox
+    - ca-certificates-bundle
+    - ripgrep
+
+  builds:
+    - name: restic
+      work-dir: /src/restic
+      environment:
+        SOURCE_DATE_EPOCH: "0"
+        GOAMD64: v3
+        GOTOOLCHAIN: local
+        CGO_ENABLED: "0"
+        GOMODCACHE: /go/pkg/mod
+      contents:
+        packages:
+          - busybox-binsh
+          - ca-certificates-bundle
+          - go
+        files:
+          - url: git+https://github.com/restic/restic.git#${RESTIC_COMMIT}
+            path: /src/restic
+            uid: 0
+            gid: 0
+      pipeline:
+        - name: download modules and build
+          network: true
+          caches:
+            - path: /go/pkg/mod
+            - path: /root/.cache/go-build
+          runs: |
+            set -eux -o pipefail
+            go mod download
+            go build -ldflags "-s -w" -trimpath -o restic ./cmd/restic
+      outputs:
+        - source: /src/restic/restic
+          target: /usr/bin/restic
+          uid: 0
+          gid: 0
+
+accounts:
+  users:
+    - name: nonroot
+      uid: 65532
+      gid: 65532
+  groups:
+    - name: nonroot
+      gid: 65532
+      members:
+        - nonroot
+
+paths:
+  - type: directory
+    path: /tmp
+    uid: 0
+    gid: 0
+    mode: "0777" # cbuild/BuildKit drop the sticky bit; 1777 isn't possible yet
