@@ -18,6 +18,7 @@ contents:
     - gcompat
     - libelf
     - libstdc++
+    - tini
 
   builds:
     - name: deb
@@ -73,5 +74,8 @@ environment:
   PLEX_MEDIA_SERVER_MAX_PLUGIN_PROCS: "6"
   LIBVA_DRIVERS_PATH: /usr/lib/dri
 
+entrypoint:
+  - /sbin/tini
+  - --
 cmd:
   - /usr/lib/plexmediaserver/Plex Media Server
