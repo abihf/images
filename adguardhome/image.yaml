@@ -4,7 +4,7 @@ name: AdGuard Home
 image: ghcr.io/abihf/images/adguardhome
 
 vars:
-  ADGUARDHOME_COMMIT: "bb0e798c70343074647c534795a11e9ce00bbabd"
+  ADGUARDHOME_COMMIT: "f87675a7b498ebf593172d94ca1a02b46c42c76b"
 
 contents:
   repositories:
