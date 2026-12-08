@@ -3,7 +3,7 @@ set -euo pipefail
 
 source "$(dirname "$0")/../utils.sh"
 
-UBUNTU_TAG="26.10"
+UBUNTU_TAG="rolling"
 
 TOKEN="$(curl -fsSL "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/ubuntu:pull" | jq -r .token)"
 DIGEST="$(curl -fsSI \
