@@ -2,7 +2,7 @@ FROM dhi.io/rust:1-alpine3.24-dev AS base
 WORKDIR /app
 
 FROM base AS builder
-ARG SPEEDTEST_COMMIT=9390a0226b86afe8e78177492ba1614711fddedb
+ARG SPEEDTEST_COMMIT=cbe14c368653df3159547010e8252e766accdc0c
 ADD --link https://github.com/librespeed/speedtest-rust.git#${SPEEDTEST_COMMIT} /app
 ENV RUSTFLAGS="-C target-feature=+crt-static" \
   PKG_CONFIG_ALL_STATIC=1 \

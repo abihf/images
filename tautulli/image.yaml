@@ -4,8 +4,8 @@ name: Tautulli
 image: ghcr.io/abihf/images/tautulli
 
 vars:
-  TAUTULLI_VERSION: "2.19.1"
-  TAUTULLI_COMMIT: "5bab508b47690147ec1446a6370365190d51e1cf"
+  TAUTULLI_VERSION: "2.19.2"
+  TAUTULLI_COMMIT: "1034216173d973d1a5e7afc251097037479eef3a"
 
 contents:
   repositories:
