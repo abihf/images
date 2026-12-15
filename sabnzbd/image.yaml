@@ -5,8 +5,8 @@ image: ghcr.io/abihf/images/sabnzbd
 
 vars:
   PAR2_COMMIT: "3e60f6fcfed52bf257e79c46deae616cb6135d59"
-  SABNZBD_COMMIT: "a647f73426cb70ad60ae7964b96c2d5e939b4727"
-  UNRAR_VERSION: "7.3.2"
+  SABNZBD_COMMIT: "12237bd1914b0beedf1cbd4a57d46dace3f9e5fd"
+  UNRAR_VERSION: "7.3.3"
 
 contents:
   repositories:
