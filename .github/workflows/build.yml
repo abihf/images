@@ -104,6 +104,8 @@ jobs:
           file: ${{ steps.definition.outputs.file }}
           push: true
           sbom: true
+          build-args:
+            CBUILD_APK_REFRESH=true
           tags: |
             ghcr.io/${{ github.repository }}/${{ matrix.image }}:latest
             ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ github.sha }}
