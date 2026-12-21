@@ -16,6 +16,7 @@ A collection of hardened Docker images for various applications, automatically b
 | [AdGuardHome](https://adguard.com/adguard-home/) | DNS sinkhole & ad blocker |
 | [Tautulli](https://www.tautulli.com/) | Plex Media Server monitoring, analytics and notifications |
 | [Restic](https://restic.net/) | Fast, secure backup program |
+| [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Bitwarden-compatible password manager server |
 | [Speedtest](https://github.com/librespeed/speedtest-rust) | Network speed testing (librespeed-rs) |
 
 ## 🚀 Usage
@@ -46,6 +47,13 @@ Alpine images are defined in `image.yaml` and built with the [cbuild](https://gi
 ```bash
 docker buildx build --platform linux/amd64 -f radarr/image.yaml -t my-radarr --load radarr
 docker run --rm -p 7878:7878 -v radarr-config:/config my-radarr
+```
+
+Vaultwarden keeps its data in `/data`:
+
+```bash
+docker buildx build --platform linux/amd64 -f vaultwarden/image.yaml -t my-vaultwarden --load vaultwarden
+docker run --rm -p 8080:8080 -v vaultwarden-data:/data my-vaultwarden
 ```
 
 Alpine images that set `run-as: nonroot` in `image.yaml` run as UID 65532; the others run as root. Mount a volume at `/config` to persist data; for a bind mount, make sure the image's user can write to it.
