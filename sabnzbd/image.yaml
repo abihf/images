@@ -22,7 +22,7 @@ contents:
     - 7zip
     - ca-certificates-bundle
     - libstdc++
-    - python-3.14
+    - python-3.15
     - tini
     - unzip
   sources:
@@ -61,7 +61,7 @@ contents:
           - llvm22
           - make
           - musl-dev
-          - python-3.14
+          - python-3.15
       pipeline:
         - name: copy par2 source
           copy:
@@ -104,8 +104,8 @@ contents:
         packages:
           - busybox-binsh
           - ca-certificates-bundle
-          - py3.14-pip
-          - python-3.14
+          - py3.15-pip
+          - python-3.15
       pipeline:
         - name: copy sabnzbd source
           copy:

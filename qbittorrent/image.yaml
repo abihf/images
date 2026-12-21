@@ -55,6 +55,7 @@ contents:
           - lld
           - ninja
           - openssl-dev
+          - &build-python python3~3.14 # xcb-proto and llvm22-test-utils require Python 3.14.
           - qt6-qtbase-dev
           - qt6-qtbase-private-dev
           - qt6-qttools-dev
@@ -101,6 +102,7 @@ contents:
           - lld
           - ninja
           - openssl-dev
+          - *build-python
           - qt6-qtbase-dev
           - qt6-qtbase-private-dev
           - qt6-qttools-dev
