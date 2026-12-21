@@ -18,9 +18,12 @@ contents:
     - ca-certificates-bundle
     - python-3.14
     - tzdata
-  files:
-    - url: git+https://github.com/Tautulli/Tautulli.git#${TAUTULLI_COMMIT}
-      path: /app
+  sources:
+    - name: tautulli-src
+      url: git+https://github.com/Tautulli/Tautulli.git#${TAUTULLI_COMMIT}
+  copy:
+    - from: tautulli-src
+      target: /app
       uid: 0
       gid: 0
 

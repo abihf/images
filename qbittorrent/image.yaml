@@ -26,6 +26,11 @@ contents:
     - icu-data-full
     - tini
     - tzdata
+  sources:
+    - name: libtorrent-src
+      url: git+https://github.com/arvidn/libtorrent.git#${LIBBT_COMMIT}
+    - name: qbittorrent-src
+      url: git+https://github.com/qbittorrent/qBittorrent.git#${QBT_COMMIT}
   builds:
     - name: libtorrent
       work-dir: /src/libtorrent
@@ -54,12 +59,13 @@ contents:
           - qt6-qtbase-private-dev
           - qt6-qttools-dev
           - zlib-dev
-        files:
-          - url: git+https://github.com/arvidn/libtorrent.git#${LIBBT_COMMIT}
-            path: /src/libtorrent
+      pipeline:
+        - name: copy libtorrent source
+          copy:
+            from: libtorrent-src
+            target: /src/libtorrent
             uid: 0
             gid: 0
-      pipeline:
         - name: configure and build libtorrent
           runs: |
             set -eux -o pipefail
@@ -99,12 +105,13 @@ contents:
           - qt6-qtbase-private-dev
           - qt6-qttools-dev
           - zlib-dev
-        files:
-          - url: git+https://github.com/qbittorrent/qBittorrent.git#${QBT_COMMIT}
-            path: /src/qBittorrent
+      pipeline:
+        - name: copy qBittorrent source
+          copy:
+            from: qbittorrent-src
+            target: /src/qBittorrent
             uid: 0
             gid: 0
-      pipeline:
         - name: configure and build qBittorrent
           imports:
             - from: libtorrent

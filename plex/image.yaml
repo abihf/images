@@ -20,18 +20,23 @@ contents:
     - libstdc++
     - tini
 
+  sources:
+    - name: plex-deb
+      url: ${PLEX_URL}
+
   builds:
     - name: deb
       contents:
         packages:
           - busybox-binsh
           - dpkg
-        files:
-          - url: ${PLEX_URL}
-            path: /src/plexmediaserver.deb
+      pipeline:
+        - name: copy deb
+          copy:
+            from: plex-deb
+            target: /src/plexmediaserver.deb
             uid: 0
             gid: 0
-      pipeline:
         - name: extract deb
           runs: dpkg -x /src/plexmediaserver.deb /out
       outputs:

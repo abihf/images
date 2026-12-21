@@ -19,6 +19,11 @@ contents:
     - ca-certificates-bundle
     - ripgrep
 
+  sources:
+    - name: restic-src
+      url: git+https://github.com/restic/restic.git#${RESTIC_COMMIT}
+      checksum: ${RESTIC_COMMIT}
+
   builds:
     - name: restic
       work-dir: /src/restic
@@ -33,20 +38,24 @@ contents:
           - busybox-binsh
           - ca-certificates-bundle
           - go
-        files:
-          - url: git+https://github.com/restic/restic.git#${RESTIC_COMMIT}
-            path: /src/restic
-            uid: 0
-            gid: 0
       pipeline:
-        - name: download modules and build
+        - name: copy Go manifests
+          copy:
+            from: restic-src
+            include: [go.mod, go.sum]  # source defaults to /
+            target: /src/restic
+        - name: download Go modules
           network: true
+          runs: go mod download
+        - name: copy source
+          copy:
+            from: restic-src
+            target: /src/restic
+        - name: build restic
           caches:
-            - path: /go/pkg/mod
             - path: /root/.cache/go-build
           runs: |
             set -eux -o pipefail
-            go mod download
             go build -ldflags "-s -w" -trimpath -o restic ./cmd/restic
       outputs:
         - source: /src/restic/restic

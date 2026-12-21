@@ -25,18 +25,22 @@ contents:
     - libstdc++
     - tini
     - zlib
+  sources:
+    - name: prowlarr-release
+      url: https://github.com/Prowlarr/Prowlarr/releases/download/v${PROWLARR_VERSION}/Prowlarr.master.${PROWLARR_VERSION}.linux-musl-core-x64.tar.gz
+      extract: tar
   builds:
     - name: prowlarr
       contents:
         packages:
           - busybox-binsh
-        files:
-          - url: https://github.com/Prowlarr/Prowlarr/releases/download/v${PROWLARR_VERSION}/Prowlarr.master.${PROWLARR_VERSION}.linux-musl-core-x64.tar.gz
-            path: /src
-            extract: tar
+      pipeline:
+        - name: copy release
+          copy:
+            from: prowlarr-release
+            target: /src
             uid: 0
             gid: 0
-      pipeline:
         - name: drop updater
           runs: rm -rf /src/Prowlarr/Prowlarr.Update
       outputs:

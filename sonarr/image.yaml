@@ -27,6 +27,9 @@ contents:
     - libstdc++
     - tini
     - zlib
+  sources:
+    - name: sonarr-src
+      url: git+https://github.com/Sonarr/Sonarr.git#${SONARR_COMMIT}
   builds:
     - name: backend
       work-dir: /src/sonarr
@@ -41,12 +44,15 @@ contents:
           - busybox-binsh
           - ca-certificates-bundle
           - dotnet10-sdk
-        files:
-          - url: git+https://github.com/Sonarr/Sonarr.git#${SONARR_COMMIT}
-            path: /src/sonarr
+      pipeline:
+        # Full tree: restore edits the solution and global.json in place, and
+        # narrowing .NET restore inputs was not validated (see report).
+        - name: copy sonarr source
+          copy:
+            from: sonarr-src
+            target: /src/sonarr
             uid: 0
             gid: 0
-      pipeline:
         - name: restore backend dependencies
           network: true
           runs: |
@@ -84,39 +90,29 @@ contents:
           - ca-certificates-bundle
           - nodejs-26
           - yarn
-        files:
-          - url: git+https://github.com/Sonarr/Sonarr.git#${SONARR_COMMIT}
-            path: /src/sonarr
-            uid: 0
-            gid: 0
 
       pipeline:
+        - name: copy yarn inputs
+          copy:
+            from: sonarr-src
+            include:
+              - package.json
+              - yarn.lock
+              - .yarnrc
+            target: /src/sonarr
+            uid: 0
+            gid: 0
         - name: restore frontend dependencies
           network: true
           caches:
-            - path: /var/cache/sonarr/yarn
-          runs: |
-            set -eux -o pipefail
-
-            cache=/var/cache/sonarr/yarn
-            key="$(
-              {
-                sha256sum package.json yarn.lock .yarnrc
-                node --version
-                yarn --version
-              } | sha256sum
-            )"
-
-            if [ -d "$cache/node_modules" ] && [ -f "$cache/key" ] && [ "$(cat "$cache/key")" = "$key" ]; then
-              echo "Reusing cached Sonarr node_modules"
-              cp -a "$cache/node_modules" .
-            else
-              yarn install --frozen-lockfile --cache-folder "$cache/downloads"
-              rm -f "$cache/key"
-              rm -rf "$cache/node_modules"
-              cp -a node_modules "$cache/node_modules"
-              printf '%s\n' "$key" > "$cache/key"
-            fi
+            - path: /usr/local/share/.cache/yarn
+          runs: yarn install --frozen-lockfile
+        - name: copy sonarr source
+          copy:
+            from: sonarr-src
+            target: /src/sonarr
+            uid: 0
+            gid: 0
         - name: build frontend
           runs: |
             set -eux -o pipefail

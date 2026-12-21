@@ -25,18 +25,22 @@ contents:
     - libstdc++
     - tini
     - zlib
+  sources:
+    - name: radarr-release
+      url: https://github.com/Radarr/Radarr/releases/download/v${RADARR_VERSION}/Radarr.master.${RADARR_VERSION}.linux-musl-core-x64.tar.gz
+      extract: tar
   builds:
     - name: radarr
       contents:
         packages:
           - busybox-binsh
-        files:
-          - url: https://github.com/Radarr/Radarr/releases/download/v${RADARR_VERSION}/Radarr.master.${RADARR_VERSION}.linux-musl-core-x64.tar.gz
-            path: /src
-            extract: tar
+      pipeline:
+        - name: copy release
+          copy:
+            from: radarr-release
+            target: /src
             uid: 0
             gid: 0
-      pipeline:
         - name: drop updater
           runs: rm -rf /src/Radarr/Radarr.Update
       outputs:
