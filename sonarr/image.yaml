@@ -4,8 +4,8 @@ name: Sonarr
 image: ghcr.io/abihf/images/sonarr
 
 vars:
-  SONARR_COMMIT: "5c6c271fdabaf3f6dda17511672f1f2ad7596ec5"
-  SONARR_REVISION: "12263"
+  SONARR_COMMIT: "f8e9c8e6c363f4d8a225332f772afcff858f1109"
+  SONARR_REVISION: "12284"
   SONARR_BRANCH: "develop"
 
 contents:

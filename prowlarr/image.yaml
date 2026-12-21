@@ -4,7 +4,7 @@ name: Prowlarr
 image: ghcr.io/abihf/images/prowlarr
 
 vars:
-  PROWLARR_VERSION: "3.1.0.5799"
+  PROWLARR_VERSION: "3.2.1.5871"
 
 contents:
   repositories:
